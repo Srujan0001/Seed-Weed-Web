@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autonomous Seeding Robot Dashboard</title>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    
+    <style>
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --bg-dark: #0f172a;
+            --panel-bg: rgba(15, 23, 42, 0.75);
+            --panel-border: rgba(255, 255, 255, 0.1);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --danger: #ef4444;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        .dashboard-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Enhancing Leaflet UI for Dark Mode */
+        .leaflet-control-zoom {
+            border: 1px solid var(--panel-border) !important;
+            border-radius: 8px !important;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+        .leaflet-control-zoom a {
+            background-color: var(--panel-bg) !important;
+            color: var(--text-main) !important;
+            border-bottom: 1px solid var(--panel-border) !important;
+        }
+        .leaflet-control-zoom a:hover {
+            background-color: rgba(255,255,255,0.1) !important;
+        }
+
+        /* Glassmorphic Panel */
+        .overlay-panel {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            z-index: 1000;
+            width: 380px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--panel-border);
+            border-radius: 20px;
+            padding: 24px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--panel-border);
+            padding-bottom: 16px;
+        }
+
+        header h1 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        header h1 span {
+            font-size: 0.8rem;
+            background: var(--primary);
+            color: #fff;
+            padding: 2px 8px;
+            border-radius: 12px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--primary);
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            background-color: var(--primary);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--primary);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .metric-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .metric-value .unit {
+            font-size: 0.875rem;
+            font-weight: 400;
+            color: var(--text-muted);
+        }
+
+        .progress-bar-bg {
+            width: 100%;
+            height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+
+        .battery-fill {
+            background: var(--primary);
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn.primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn.primary:hover {
+            background: var(--primary-dark);
+        }
+
+        .btn.secondary {
+            background: transparent;
+            color: var(--text-main);
+            border: 1px solid var(--panel-border);
+        }
+
+        .btn.secondary:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        /* Robot Marker Style */
+        .robot-marker {
+            width: 32px;
+            height: 32px;
+            background: var(--primary);
+            border: 3px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px var(--primary);
+            position: relative;
+            transition: transform 0.1s linear;
+        }
+
+        .robot-marker::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-bottom: 12px solid #fff;
+            transform: translate(-50%, -50%);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard-container">
+        <!-- Map Container -->
+        <div id="map"></div>
+
+        <!-- Glassmorphic Overlay Panel -->
+        <div class="overlay-panel">
+            <header>
+                <h1>AgriBot <span>Alpha-1</span></h1>
+                <div class="status-indicator">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Active</span>
+                </div>
+            </header>
+
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <span class="metric-title">Speed</span>
+                    <div class="metric-value"><span id="speed-val">1.2</span> <span class="unit">m/s</span></div>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-title">Area Seeded</span>
+                    <div class="metric-value"><span id="area-val">0.00</span> <span class="unit">ha</span></div>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-title">Seed Level</span>
+                    <div class="metric-value"><span id="seed-val">84</span> <span class="unit">%</span></div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" style="width: 84%"></div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-title">Battery</span>
+                    <div class="metric-value"><span id="battery-val">76</span> <span class="unit">%</span></div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill battery-fill" style="width: 76%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button id="toggle-sim-btn" class="btn primary">Pause Operation</button>
+                <button id="reset-sim-btn" class="btn secondary">Reset Path</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    
+    <script>
+        // Initial coordinates (Imperial Valley, CA - deeply inside continuous farmland, avoiding roads)
+        let START_LAT = 32.8220; // Shifted south
+        let START_LNG = -115.4220; // Shifted east
+        const ZOOM_LEVEL = 19;
+
+        // Initialize the map
+        const map = L.map('map', {
+            zoomControl: false // We reposition it later or rely on custom CSS
+        }).setView([START_LAT, START_LNG], ZOOM_LEVEL);
+
+        L.control.zoom({
+            position: 'bottomright'
+        }).addTo(map);
+
+        // Add Esri World Imagery (Satellite Tile Layer)
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EAP, and the GIS User Community',
+            maxZoom: 19
+        }).addTo(map);
+
+        // Define Field Boundary (A wide horizontal rectangle covering a clear specified distance)
+        // Approximately 200 meters wide (East-West) and 100 meters tall (North-South)
+        const fieldBoundary = [
+            [START_LAT + 0.0005, START_LNG - 0.0015], // Top-Left (North-West)
+            [START_LAT + 0.0005, START_LNG + 0.0015], // Top-Right (North-East)
+            [START_LAT - 0.0005, START_LNG + 0.0015], // Bottom-Right (South-East)
+            [START_LAT - 0.0005, START_LNG - 0.0015]  // Bottom-Left (South-West)
+        ];
+
+        // Draw the boundary on the map
+        const farmPolygonLayer = L.polygon(fieldBoundary, {
+            color: '#ff8c00', // orange boundary
+            weight: 3,
+            fillColor: '#ff8c00',
+            fillOpacity: 0.1,
+            dashArray: '5, 5'
+        }).addTo(map);
+
+        // Define waypoints using Point-in-Polygon clipping
+        const waypoints = [];
+        const rowSpacing = 0.00008; 
+        const resolution = 0.00002; 
+
+        function isInside(lat, lng, poly) {
+            let inside = false;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                let xi = poly[i][0], yi = poly[i][1];
+                let xj = poly[j][0], yj = poly[j][1];
+                let intersect = ((yi > lng) !== (yj > lng)) && (lat < (xj - xi) * (lng - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+
+        let minLat = Infinity, maxLat = -Infinity;
+        let minLng = Infinity, maxLng = -Infinity;
+        fieldBoundary.forEach(p => {
+            minLat = Math.min(minLat, p[0]); maxLat = Math.max(maxLat, p[0]);
+            minLng = Math.min(minLng, p[1]); maxLng = Math.max(maxLng, p[1]);
+        });
+
+        let colLng = minLng;
+        let movingSouth = true;
+
+        while(colLng <= maxLng) {
+            let colPoints = [];
+            if (movingSouth) {
+                for(let lat = maxLat; lat >= minLat; lat -= resolution) {
+                    if (isInside(lat, colLng, fieldBoundary)) colPoints.push([lat, colLng]);
+                }
+            } else {
+                for(let lat = minLat; lat <= maxLat; lat += resolution) {
+                    if (isInside(lat, colLng, fieldBoundary)) colPoints.push([lat, colLng]);
+                }
+            }
+            
+            if (colPoints.length > 0) {
+                waypoints.push(colPoints[0]); // entry
+                waypoints.push(colPoints[colPoints.length - 1]); // exit
+            }
+            colLng += rowSpacing;
+            movingSouth = !movingSouth;
+        }
+
+        // Show the planned route as a dashed line
+        const plannedPath = L.polyline(waypoints, {
+            color: '#ffffff',
+            weight: 3,
+            dashArray: '8, 8',
+            opacity: 0.5,
+            lineJoin: 'round'
+        }).addTo(map);
+
+        // Define visual path for seeded area
+        let seededPath = L.polyline([], {
+            color: '#10b981', // Matching the primary green
+            weight: 12,
+            opacity: 0.8,
+            lineCap: 'round',
+            lineJoin: 'round'
+        }).addTo(map);
+
+        // Create custom icon for the robot using a divIcon for styling via CSS
+        const robotIcon = L.divIcon({
+            className: 'custom-robot-icon',
+            html: '<div class="robot-marker" id="robot-marker-el"></div>',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16] // Center of the marker
+        });
+
+        const robotMarker = L.marker([waypoints[0][0], waypoints[0][1]], { icon: robotIcon, zIndexOffset: 1000 }).addTo(map);
+
+        // Simulation State
+        let isRunning = true;
+        let currentLat = waypoints[0][0];
+        let currentLng = waypoints[0][1];
+        let areaSeeded = 0.00;
+        let seedLevel = 84;
+        let batteryLevel = 76;
+        let heading = 90; // Starting heading (East)
+
+        // Waypoint tracking state
+        let currentWaypointIndex = 1; 
+        let currentSpeed = 0;
+        const MAX_SPEED = 0.000018; // peak lat/lng degrees per tick
+        const ACCELERATION = 0.000002;
+        const TICK_RATE = 50; // ms (smoother 20fps simulation instead of 10fps)
+
+        function updateMetrics() {
+            document.getElementById('area-val').innerText = areaSeeded.toFixed(2);
+            
+            // Simulate battery and seed depletion over time
+            if(isRunning) {
+                seedLevel -= 0.005;
+                batteryLevel -= 0.002;
+            }
+            
+            document.getElementById('seed-val').innerText = Math.max(0, Math.floor(seedLevel));
+            document.querySelector('.progress-bar-fill').style.width = `${Math.max(0, seedLevel)}%`;
+            
+            document.getElementById('battery-val').innerText = Math.max(0, Math.floor(batteryLevel));
+            document.querySelector('.battery-fill').style.width = `${Math.max(0, batteryLevel)}%`;
+        }
+
+        function simulateTick() {
+            if (!isRunning || currentWaypointIndex >= waypoints.length) {
+                if (isRunning && currentWaypointIndex >= waypoints.length) {
+                     isRunning = false;
+                     toggleBtn.innerText = "Operation Complete";
+                     statusText.innerText = "Completed";
+                     statusDot.style.animation = "none";
+                     statusDot.style.backgroundColor = "var(--primary)";
+                     currentSpeed = 0;
+                }
+                return;
+            }
+
+            const target = waypoints[currentWaypointIndex];
+            const targetLat = target[0];
+            const targetLng = target[1];
+
+            const dx = targetLng - currentLng;
+            const dy = targetLat - currentLat;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+
+            if (dist <= MAX_SPEED) {
+                // Snap to waypoint and target next
+                currentLat = targetLat;
+                currentLng = targetLng;
+                currentWaypointIndex++;
+            } else {
+                // 1. Calculate Target Heading
+                let targetHeading = Math.atan2(dx, dy) * 180 / Math.PI;
+                if (targetHeading < 0) targetHeading += 360;
+
+                // 2. Shortest rotation path
+                let angleDiff = targetHeading - heading;
+                if (angleDiff > 180) angleDiff -= 360;
+                if (angleDiff < -180) angleDiff += 360;
+
+                // 3. Smooth rotation and speed adjustment
+                if (Math.abs(angleDiff) > 2) {
+                    heading += angleDiff * 0.15; // smooth rotation factor
+                    currentSpeed = Math.max(currentSpeed - ACCELERATION * 2, MAX_SPEED * 0.3); // brake slightly
+                } else {
+                    heading = targetHeading; // snap to exact angle when close
+                    currentSpeed = Math.min(currentSpeed + ACCELERATION, MAX_SPEED); // accelerate
+                }
+
+                // 4. Move coordinates
+                const ratio = currentSpeed / dist;
+                currentLat += dy * ratio;
+                currentLng += dx * ratio;
+            }
+
+            // Update Marker position
+            const newLatLng = new L.LatLng(currentLat, currentLng);
+            robotMarker.setLatLng(newLatLng);
+            
+            // Rotate the marker element if it exists
+            const markerEl = document.getElementById('robot-marker-el');
+            if(markerEl) {
+                markerEl.style.transform = `rotate(${heading}deg)`;
+            }
+
+            // Add to path
+            seededPath.addLatLng(newLatLng);
+
+            // Update seeded area
+            areaSeeded += 0.001;
+
+            updateMetrics();
+        }
+
+        // Start simulation loop
+        let simInterval = setInterval(simulateTick, TICK_RATE);
+
+        // Controls
+        const toggleBtn = document.getElementById('toggle-sim-btn');
+        const statusText = document.querySelector('.status-text');
+        const statusDot = document.querySelector('.status-dot');
+
+        toggleBtn.addEventListener('click', () => {
+            isRunning = !isRunning;
+            if (isRunning) {
+                toggleBtn.innerText = "Pause Operation";
+                statusText.innerText = "Active";
+                statusDot.style.animation = "pulse 2s infinite";
+                statusDot.style.backgroundColor = "var(--primary)";
+            } else {
+                toggleBtn.innerText = "Resume Operation";
+                statusText.innerText = "Paused";
+                statusDot.style.animation = "none";
+                statusDot.style.backgroundColor = "var(--text-muted)";
+            }
+        });
+
+        document.getElementById('reset-sim-btn').addEventListener('click', () => {
+            // Reset state
+            isRunning = false;
+            currentLat = waypoints[0][0];
+            currentLng = waypoints[0][1];
+            areaSeeded = 0;
+            seedLevel = 100;
+            batteryLevel = 100;
+            currentWaypointIndex = 1;
+            currentSpeed = 0;
+            heading = 90;
+            
+            robotMarker.setLatLng([waypoints[0][0], waypoints[0][1]]);
+            seededPath.setLatLngs([[waypoints[0][0], waypoints[0][1]]]);
+            map.setView([START_LAT, START_LNG], ZOOM_LEVEL);
+            
+            toggleBtn.innerText = "Resume Operation";
+            statusText.innerText = "Paused";
+            statusDot.style.animation = "none";
+            statusDot.style.backgroundColor = "var(--text-muted)";
+            
+            updateMetrics();
+        });
+
+        // Initial Path Point
+        seededPath.addLatLng([waypoints[0][0], waypoints[0][1]]);
+
+        // Map Click to Teleport Farm Location
+        map.on('click', (e) => {
+            START_LAT = e.latlng.lat;
+            START_LNG = e.latlng.lng;
+            
+            // 1. Redefine boundary bounds exactly at the click location
+            const newFieldBoundary = [
+                [START_LAT + 0.0005, START_LNG - 0.0015],
+                [START_LAT + 0.0005, START_LNG + 0.0015],
+                [START_LAT - 0.0005, START_LNG + 0.0015],
+                [START_LAT - 0.0005, START_LNG - 0.0015]
+            ];
+            farmPolygonLayer.setLatLngs(newFieldBoundary);
+            
+            // 2. Recalculate precision waypoints within the new perimeter
+            waypoints.length = 0; // clear current tracking arrays
+            let minLat = START_LAT - 0.0005, maxLat = START_LAT + 0.0005;
+            let minLng = START_LNG - 0.0015, maxLng = START_LNG + 0.0015;
+            
+            let colLng = minLng;
+            let movingSouth = true;
+            while(colLng <= maxLng) {
+                let colPoints = [];
+                if (movingSouth) {
+                    for(let lat = maxLat; lat >= minLat; lat -= resolution) {
+                        if (isInside(lat, colLng, newFieldBoundary)) colPoints.push([lat, colLng]);
+                    }
+                } else {
+                    for(let lat = minLat; lat <= maxLat; lat += resolution) {
+                        if (isInside(lat, colLng, newFieldBoundary)) colPoints.push([lat, colLng]);
+                    }
+                }
+                if (colPoints.length > 0) {
+                    waypoints.push(colPoints[0]);
+                    waypoints.push(colPoints[colPoints.length - 1]);
+                }
+                colLng += rowSpacing;
+                movingSouth = !movingSouth;
+            }
+            
+            // 3. Mount updates to UI layers and trigger soft simulation reset
+            plannedPath.setLatLngs(waypoints);
+            document.getElementById('reset-sim-btn').click(); // trigger reset physics hook
+        });
+    </script>
+</body>
+
+</html>
